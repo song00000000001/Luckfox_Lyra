@@ -5,6 +5,43 @@ import time
 import smbus
 from periphery import Serial
 
+# ================= LED 配置 =================
+# 定义 LED 控制文件的路径
+LED_DIR = "/sys/class/leds/work-led"
+LED_BRIGHTNESS = os.path.join(LED_DIR, "brightness")
+LED_TRIGGER = os.path.join(LED_DIR, "trigger")
+
+def init_led():
+    """
+    初始化 LED：禁用系统触发器(heartbeat等)，移交控制权给用户
+    """
+    try:
+        # 1. 检查是否存在 trigger 文件
+        if os.path.exists(LED_TRIGGER):
+            with open(LED_TRIGGER, "w") as f:
+                f.write("none") # 关键步骤：禁用系统自动控制
+        
+        # 2. 初始化为熄灭状态
+        set_led(0)
+        print("[System] LED trigger disabled. Manual control enabled.")
+        
+    except PermissionError:
+        print("错误：LED初始化权限不足，请使用 sudo 运行此脚本")
+    except Exception as e:
+        print(f"警告：LED初始化失败 - {e}")
+
+def set_led(status):
+    """
+    控制 LED 亮灭
+    :param status: 1 点亮, 0 熄灭
+    """
+    try:
+        with open(LED_BRIGHTNESS, "w") as f:
+            f.write(str(status))
+    except Exception:
+        pass # 忽略运行时的小错误，防止打断主逻辑
+
+
 # ================= 配置 =================
 I2C_BUS = 0           # Luckfox Omni3576 I2C总线 [cite: 61]
 PCF8563_ADDR = 0x51   # PCF8563 7位地址 [cite: 92]
@@ -81,10 +118,13 @@ def get_unique_log_path():
     return full_path
 
 def main():
+    # 0. 首先初始化 LED，夺取控制权
+    init_led()
+
     # 1. 准备工作目录
     os.makedirs(LOG_DIR, exist_ok=True)
 
-    # 2. 同步系统时钟 (核心修改：必须先同步时间再进行后续操作)
+    # 2. 同步系统时钟
     sync_system_clock()
     print("System time synchronized. Proceeding to open serial port...")
 
@@ -109,8 +149,9 @@ def main():
                 f.write("-" * 45 + "\n")
                 f.flush()
                 print(f"[OK] Logging started: {log_file_path}")
-
+                set_led(1)  # 点亮LED表示正在记录日志
                 data_buffer = b""
+
                 while True:
                     try:
                         raw_data = serial.read(1024, 0.1)
@@ -132,7 +173,10 @@ def main():
         except KeyboardInterrupt:
             print("Exit.")
         except Exception as e:
+            print(f"Error: {e}")
+            set_led(0)  # 熄灭LED表示日志记录结束
             sys.exit(1)
 
 if __name__ == "__main__":
     main()
+    set_led(0)  # 熄灭LED表示日志记录结束
