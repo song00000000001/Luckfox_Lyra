@@ -18,6 +18,7 @@ def bcd_to_dec(bcd):
 
 def get_rtc_time():
     """ 从 PCF8563 读取时间并检查有效性 """
+    print("try to sync system time...")
     try:
         bus = smbus.SMBus(I2C_BUS)
         # 读取秒(02h)到年(08h)共7个寄存器 [cite: 186, 212]
@@ -67,6 +68,7 @@ def sync_system_clock():
 
 def get_unique_log_path():
     """ 根据当前系统时间生成唯一的日志路径 """
+    print("Generating unique log file path...")
     base_name = time.strftime("%Y_%m_%d_%H_%M_%S")
     filename = f"{base_name}.txt"
     full_path = os.path.join(LOG_DIR, filename)
@@ -84,6 +86,7 @@ def main():
 
     # 2. 同步系统时钟 (核心修改：必须先同步时间再进行后续操作)
     sync_system_clock()
+    print("System time synchronized. Proceeding to open serial port...")
 
     # 3. 尝试打开串口
     serial_inst = None
@@ -92,18 +95,20 @@ def main():
             serial_inst = Serial(UART_DEV, baudrate=BAUD_RATE, databits=8, parity="none", stopbits=1, xonxoff=False, rtscts=False)
         except Exception:
             time.sleep(1)
+    print(f"[OK] Serial port {UART_DEV} opened at {BAUD_RATE} baud.")
 
     with serial_inst as serial:
         # 4. 串口成功后，生成基于同步后时间的日志文件
         log_file_path = get_unique_log_path()
         boot_msg = f"\n--- [UART-LOGGER] System Time Synced. Logging to: {log_file_path} ---\n"
         serial.write(boot_msg.encode('utf-8'))
-
+        print(boot_msg.strip())
         try:
             with open(log_file_path, 'a', encoding='utf-8') as f:
                 f.write(f"Logger Session Start: {time.strftime('%Y-%m-%d %H:%M:%S')}\n")
                 f.write("-" * 45 + "\n")
                 f.flush()
+                print(f"[OK] Logging started: {log_file_path}")
 
                 data_buffer = b""
                 while True:
