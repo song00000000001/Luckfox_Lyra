@@ -1,0 +1,2 @@
+https://wiki.luckfox.com/zh/luckfox-Omni3576/Debian12/Omni3576-pinout/I2C
+https://wiki.luckfox.com/zh/luckfox-Omni3576/Debian12/Omni3576-pinout/UART/

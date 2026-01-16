@@ -1,0 +1,31 @@
+#!/bin/sh
+
+WORK_DIR="/test"
+SCRIPT_NAME="test.py"
+UART_PORT="/dev/ttyS1"
+LED_PATH="/sys/class/leds/work-led/brightness"
+
+case "$1" in
+start)
+    cd $WORK_DIR
+    (
+    #restarting the logging service
+    #while true; do
+        echo 1 > $LED_PATH
+        echo "[UART-LOGGER]Service log start" > /dev/ttyS1
+        /usr/bin/python3 $SCRIPT_NAME
+        #sleep 3
+    #done
+    )
+    ;;
+stop)
+    echo "[UART-LOGGER] Service log Stop" > $UART_PORT
+    killall python3
+    ;;
+*)
+    ;;
+esac
+
+echo 0 > $LED_PATH
+exit 0
+~         
