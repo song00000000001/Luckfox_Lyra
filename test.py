@@ -37,7 +37,7 @@ def get_unique_filename(directory):
         filename = f"{base_name}({counter}).txt"
         full_path = os.path.join(directory, filename)
         counter += 1
-    return filename
+    return full_path
 
 def main():
     # 0. 确保日志目录存在
