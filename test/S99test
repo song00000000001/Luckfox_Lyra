@@ -1,0 +1,21 @@
+#!/bin/sh
+# [cite: 604]
+
+WORK_DIR="/test"
+SCRIPT_NAME="test.py"
+
+case "$1" in
+start)
+    cd $WORK_DIR
+    # use -u to force the stdout and stderr streams to be unbuffered
+    /usr/bin/python3 -u $SCRIPT_NAME > /tmp/test_py.log 2>&1 &
+    ;;
+stop)
+    # [cite: 605]
+    killall python3
+    ;;
+*)
+    ;;
+esac
+
+exit 0
