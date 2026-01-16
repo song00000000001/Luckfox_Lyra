@@ -1,43 +1,21 @@
 #!/bin/sh
 
-WORK_DIR="/home/uart_rx"
-SCRIPT_NAME="uart_rx.py"
-UART_PORT="/dev/ttyS1"
-LED_PATH="/sys/class/leds/work-led/brightness"
+WORK_DIR="/test"
+SCRIPT_NAME="test.py"
 
 case "$1" in
-        start)
-
-                echo 1 > $LED_PATH
-
-                echo "[UART-LOGGER] Service Start" > $UART_PORT
-                cd $WORK_DIR
-                (
-                while true; do
-                        /usr/bin/python3 $SCRIPT_NAME
-                        echo "[UART-LOGGER] Warning: Process exited. Restarting in 5s..." > $UART_PORT
-                        echo 1 > $LED_PATH
-                        sleep 5
-                done
-        ) &
-        echo "[UART-LOGGER] Daemon is running in background" > $UART_PORT
-        ;;
-
+start)
+    cd $WORK_DIR
+    (
+        /usr/bin/python3 $SCRIPT_NAME
+    )
+    ;;
 stop)
-        echo "[UART-LOGGER] Service Stop" > $UART_PORT
-        echo 0 > $LED_PATH
-        killall python3
-        ;;
-restart|reload)
-        "$0" stop
-        sleep 1
-        "$0" start
-        ;;
-
+    killall python3
+    ;;
 *)
-        echo 0 > $LED_PATH
-        echo "Usage: $0 {start|stop|restart}"
-        exit 1
+    ;;
 esac
 
 exit 0
+~         
