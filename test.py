@@ -12,6 +12,7 @@ except ImportError:
 # ================= 配置 =================
 UART_DEV = "/dev/ttyS1"
 BAUD_RATE = 115200 
+LOG_DIR = "log"  # 日志保存目录
 # =======================================
 
 def wait_for_valid_time():
@@ -24,19 +25,25 @@ def wait_for_valid_time():
             break
         time.sleep(1)
 
-def get_unique_filename():
-    """ 步骤 4: 生成唯一的文件名，处理重名冲突 """
+def get_unique_filename(directory):
+    """ 步骤 4: 在指定目录下生成唯一的文件名 """
     base_name = time.strftime("%Y_%m_%d_%H_%M_%S")
     filename = f"{base_name}.txt"
-    
+    full_path = os.path.join(directory, filename)
+
     # 如果文件已存在，模拟 Windows 增加 (1), (2)...
     counter = 1
     while os.path.exists(filename):
         filename = f"{base_name}({counter}).txt"
+        full_path = os.path.join(directory, filename)
         counter += 1
     return filename
 
 def main():
+    # 0. 确保日志目录存在
+    # exist_ok=True 表示如果文件夹已存在，不会报错
+    os.makedirs(LOG_DIR, exist_ok=True)
+
     # 1. 等待时间准备就绪
     wait_for_valid_time()
 
@@ -50,15 +57,16 @@ def main():
         except Exception as e:
             # 串口可能还在被系统占用或驱动未载入
             time.sleep(1)
+    print(f"{UART_DEV} connected.")
 
     # 使用上下文管理器确保串口正常关闭
     with serial_inst as serial:
         # 3. 串口打开成功后，发送调试信息
-        boot_msg = f"\n--- [UART-LOGGER] Python Service Started at {time.strftime('%Y-%m-%d %H:%M:%S')} ---\n"
+        boot_msg = f"[UART-LOGGER] Python Service Started at {time.strftime('%Y-%m-%d %H:%M:%S')} \n\r"
         serial.write(boot_msg.encode('utf-8')) # [cite: 4]
 
-        # 4. 创建新的日志文件
-        log_file_path = get_unique_filename()
+        # 4. 获取完整的文件路径
+        log_file_path = get_unique_filename(LOG_DIR)
         
         try:
             with open(log_file_path, 'w', encoding='utf-8') as f:
@@ -98,7 +106,10 @@ def main():
                         time.sleep(1)
 
         except KeyboardInterrupt:
+            stop_msg = f"[UART-LOGGER] Python Service Stopped at {time.strftime('%Y-%m-%d %H:%M:%S')} \n\r"
+            serial.write(stop_msg.encode('utf-8')) # [cite: 4]
             print("\nStopped by user.")
+
         except Exception as e:
             print(f"File Error: {e}")
             sys.exit(1)
