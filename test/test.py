@@ -7,14 +7,14 @@ from datetime import datetime
 from periphery import Serial
 
 # ================= 配置 =================
-I2C_BUS = 0           # Luckfox Omni3576 I2C总线 [cite: 61]
-PCF8563_ADDR = 0x51   # PCF8563 7位地址 [cite: 92]
+I2C_BUS = 0           
+PCF8563_ADDR = 0x51   
 UART_DEV = "/dev/ttyS1"
 BAUD_RATE = 115200 
 LOG_DIR = "log"
-MAX_RETRIES = 15      # 最大尝试次数 
+MAX_RETRIES = 2      # 重试次数限制 
 
-# LED 控制文件路径 
+# LED 配置 
 LED_DIR = "/sys/class/leds/work-led"
 LED_BRIGHTNESS = os.path.join(LED_DIR, "brightness")
 LED_TRIGGER = os.path.join(LED_DIR, "trigger")
@@ -30,51 +30,45 @@ def set_led(status):
         pass
 
 def bcd_to_dec(bcd):
-    """BCD 格式转十进制 """
     return (bcd // 16) * 10 + (bcd % 16)
 
 def get_rtc_time():
-    """ 从 PCF8563 读取时间，不再检查 VL 标志  """
+    """读取 RTC 时间，忽略 VL 校验 """
     try:
         bus = smbus.SMBus(I2C_BUS)
-        # 读取秒到年共 7 个寄存器 
+        # 读取秒到年寄存器 
         data = bus.read_i2c_block_data(PCF8563_ADDR, 0x02, 7)
         bus.close()
-
-        # 解析 BCD 数据 
+        
+        # 直接解析数据，不再因为 VL=1 返回 None 
         ss = bcd_to_dec(data[0] & 0x7F)
         mm = bcd_to_dec(data[1] & 0x7F)
         hh = bcd_to_dec(data[2] & 0x3F)
         dd = bcd_to_dec(data[3] & 0x3F)
         month = bcd_to_dec(data[5] & 0x1F)
-        century = (data[5] & 0x80) >> 7  # 0: 20xx, 1: 19xx
-        year = bcd_to_dec(data[6])
-        full_year = (1900 if century == 1 else 2000) + year
+        year = bcd_to_dec(data[6]) + (1900 if (data[5] & 0x80) else 2000)
         
-        # 返回格式化后的时间字符串 
-        return f"{full_year}-{month:02d}-{dd:02d} {hh:02d}:{mm:02d}:{ss:02d}", None
+        # 简单校验年份是否在合理范围 
+        if year < 1971: return None, "Invalid Year"
+        return f"{year}-{month:02d}-{dd:02d} {hh:02d}:{mm:02d}:{ss:02d}", None
     except Exception as e:
         return None, str(e)
 
 def sync_system_clock():
-    """ 同步系统时钟，带重试限制  """
-    print(f"[System] Starting RTC sync (Retries: {MAX_RETRIES})...")
+    """同步系统时钟 """
+    print(f"[System] Attempting RTC sync (Max retries: {MAX_RETRIES})...")
     for i in range(MAX_RETRIES):
         rtc_time, error = get_rtc_time()
         if rtc_time:
-            # 只要读取成功，不论 VL 状态，直接同步 
             os.system(f'date -s "{rtc_time}"')
-            print(f"[OK] System clock synchronized to RTC: {rtc_time}")
+            print(f"[OK] Time synced from RTC: {rtc_time}")
             return True
-        else:
-            print(f"[!] Sync attempt {i+1} failed: {error}")
-            time.sleep(1)
-    
-    print("[Warning] Failed to sync RTC after retries. Starting with current system time.")
+        print(f"[!] Retry {i+1}/{MAX_RETRIES}: {error}")
+        time.sleep(2)
+    print("[Warning] RTC sync failed. Using system time.")
     return False
 
 def get_unique_log_path():
-    """ 生成带时间戳的唯一文件名  """
     base_name = time.strftime("%Y_%m_%d_%H_%M_%S")
     full_path = os.path.join(LOG_DIR, f"{base_name}.txt")
     counter = 1
@@ -84,19 +78,17 @@ def get_unique_log_path():
     return full_path
 
 def main():
-    # 1. 确保日志目录存在 
     os.makedirs(LOG_DIR, exist_ok=True)
-
-    # 2. LED 状态准备
+    
+    # 初始化 LED 
     if os.path.exists(LED_TRIGGER):
         try:
             with open(LED_TRIGGER, "w") as f: f.write("none")
         except: pass
 
-    # 3. 尝试从外置时钟同步时间 (不管 VL 状态) 
     sync_system_clock()
 
-    # 4. 打开串口
+    # 打开串口
     serial_inst = None
     while serial_inst is None:
         try:
@@ -106,43 +98,37 @@ def main():
 
     with serial_inst as serial:
         log_file_path = get_unique_log_path()
-        set_led(1)  # 点亮 LED 表示开始记录 
+        set_led(1)
         
-        print(f"[OK] Logger started. Path: {log_file_path}")
-
         try:
             with open(log_file_path, 'a', encoding='utf-8') as f:
-                # 写入启动标记（含毫秒） 
-                f.write(f"Logger Session Start: {datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]}\\n")
-                f.write("-" * 50 + "\\n")
+                # 修复：使用单反斜杠 \n 进行换行 
+                f.write(f"Logger Session Start: {datetime.now().strftime('%Y-%m-%d %H:%M:%S.%f')[:-3]}\n")
+                f.write("-" * 50 + "\n")
                 f.flush()
-
+                
                 data_buffer = b""
                 while True:
-                    try:
-                        # 读取串口数据 
-                        raw_data = serial.read(1024, 0.05)
-                        if raw_data:
-                            data_buffer += raw_data
-                            if b'\\n' in data_buffer:
-                                lines = data_buffer.split(b'\\n')
-                                data_buffer = lines[-1]
-                                for line in lines[:-1]:
-                                    line_str = line.decode('utf-8', 'ignore').strip()
-                                    if line_str:
-                                        # 毫秒级记录：[%H:%M:%S.xxx] 
-                                        ts = datetime.now().strftime('[%H:%M:%S.%f')[:-3] + "]"
-                                        f.write(f"{ts} {line_str}\\n")
-                                
-                                # 强制刷盘防止掉电丢失数据 
-                                f.flush()
-                                os.fsync(f.fileno())
-                    except Exception:
-                        time.sleep(1)
+                    raw_data = serial.read(1024, 0.001)
+                    if raw_data:
+                        data_buffer += raw_data
+                        # 修复：正确检测换行符 
+                        if b'\n' in data_buffer:
+                            lines = data_buffer.split(b'\n')
+                            data_buffer = lines[-1]
+                            for line in lines[:-1]:
+                                line_str = line.decode('utf-8', 'ignore').strip()
+                                if line_str:
+                                    # 毫秒级时间戳 
+                                    ts = datetime.now().strftime('[%H:%M:%S.%f')[:-3] + "]" 
+                                    f.write(f"{ts} {line_str}\n")
+                            
+                            f.flush()
+                            os.fsync(f.fileno())
         except KeyboardInterrupt:
-            print("\\nExit by user.")
+            print("Exit.")
         finally:
-            set_led(0) # 退出时关闭 LED 
+            set_led(0)
 
 if __name__ == "__main__":
     main()
