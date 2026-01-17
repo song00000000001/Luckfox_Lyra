@@ -109,7 +109,7 @@ def main():
                 
                 data_buffer = b""
                 while True:
-                    raw_data = serial.read(1024, 0.001)
+                    raw_data = serial.read(1024, 0.01)
                     if raw_data:
                         data_buffer += raw_data
                         # 修复：正确检测换行符 
