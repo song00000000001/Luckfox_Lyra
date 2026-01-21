@@ -77,6 +77,7 @@ def get_unique_log_path():
         counter += 1
     return full_path
 
+
 def main():
     os.makedirs(LOG_DIR, exist_ok=True)
     
@@ -87,6 +88,10 @@ def main():
         except: pass
 
     sync_system_clock()
+
+    # 为减小刷盘频率,降低sd卡写入延时,定义计数器
+    msg_count = 0
+    last_sync_time = time.time()
 
     # 打开串口
     serial_inst = None
@@ -109,7 +114,7 @@ def main():
                 
                 data_buffer = b""
                 while True:
-                    raw_data = serial.read(1024, 0.01)
+                    raw_data = serial.read(1024, 0.005)
                     if raw_data:
                         data_buffer += raw_data
                         # 修复：正确检测换行符 
@@ -122,9 +127,18 @@ def main():
                                     # 毫秒级时间戳 
                                     ts = datetime.now().strftime('[%H:%M:%S.%f')[:-3] + "]" 
                                     f.write(f"{ts} {line_str}\n")
-                            
+
+                            # 在写入文件后
                             f.flush()
-                            os.fsync(f.fileno())
+                            msg_count += 1
+                            # 检查是否满足同步条件
+                            # 高频时,每20条数据物理写一次盘;低频时,每1秒物理写一次盘
+                            current_time = time.time()
+                            if msg_count >= 20 or (current_time - last_sync_time) >= 1.0: 
+                                os.fsync(f.fileno())
+                                msg_count = 0
+                                last_sync_time = current_time
+                            
         except KeyboardInterrupt:
             print("Exit.")
         finally:
