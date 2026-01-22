@@ -1,4 +1,7 @@
 import re
+import sys
+import tkinter as tk
+from tkinter import filedialog
 from rich.console import Console
 from rich.table import Table
 from rich.text import Text
@@ -45,18 +48,31 @@ def parse_log_line(line):
     timestamp, level, message = match.groups()
     return timestamp, level, message
 
+def select_file_gui():
+    """打开文件选择窗口"""
+    # 创建一个隐藏的主窗口，防止弹出一个空的 tk 界面
+    root = tk.Tk()
+    root.withdraw()
+    
+    file_path = filedialog.askopenfilename(
+        title="请选择日志文件 (Select Log File)",
+        filetypes=[("Log Files", "*.txt *.log"), ("All Files", "*.*")]
+    )
+    return file_path
+
 def process_log_file(filename):
-    table = Table(title="🤖 Robot Log Analysis", box=box.ROUNDED, header_style="bold white on black")
+    table = Table(title=f"🤖 Robot Log Analysis: {filename}", box=box.ROUNDED, header_style="bold white on black")
     
     table.add_column("Time", style="dim", width=12)
     table.add_column("Lvl", justify="center", width=6)
     table.add_column("Unit", justify="center", width=10)
     table.add_column("Message", ratio=1)
 
+    row_count = 0
     try:
         with open(filename, 'r', encoding='utf-8') as f:
             for line in f:
-                # 处理分隔符行
+                # 跳过分隔符行
                 if "---" in line or "Logger Session" in line:
                     continue
                 
@@ -65,13 +81,14 @@ def process_log_file(filename):
                     continue
                 
                 timestamp, level, message = parsed
+                row_count += 1
                 
                 # 等级样式
                 level_style = "green"
                 if level == "WARN":
                     level_style = "yellow"
                 elif level == "ERROR":
-                    level_style = "bold red on white"
+                    level_style = "bold white on red"
 
                 # 单元分类
                 category_icon, category_color = get_category_style(message)
@@ -87,10 +104,23 @@ def process_log_file(filename):
                 )
 
         console.print(table)
+        console.print(f"\n[bold green]✔ 解析完成![/bold green] 共处理了 {row_count} 行日志。")
         
     except FileNotFoundError:
-        console.print("[bold red]Error:[/bold red] File not found.")
+        console.print("[bold red]❌ 错误:[/bold red] 找不到文件。")
+    except Exception as e:
+        console.print(f"[bold red]❌ 发生错误:[/bold red] {str(e)}")
 
 if __name__ == "__main__":
-    # 在这里指定你的日志文件路径
-    process_log_file("robot_log.txt")
+    # 1. 打开弹窗选择文件
+    selected_file = select_file_gui()
+    
+    # 2. 如果用户选择了文件（没有点取消）
+    if selected_file:
+        console.rule("[bold blue]开始解析[/bold blue]")
+        process_log_file(selected_file)
+    else:
+        console.print("[yellow]用户取消了文件选择。[/yellow]")
+
+    # 3. 防止直接双击运行时窗口瞬间关闭
+    input("\n按回车键退出...")
