@@ -1,5 +1,2 @@
-
-adb pull /test/log C:\Users\Administrator\Desktop\song\code_workspace\luckfox-lyra
-
 adb shell
 rm -r /test/log
