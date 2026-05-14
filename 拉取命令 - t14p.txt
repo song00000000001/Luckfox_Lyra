@@ -1,1 +1,1 @@
-adb pull /test/log D:\1code\code_cloud\github\Luckfox_Lyra\log
+adb pull /test/log D:\1code\code_cloud\github\Luckfox_Lyra\
