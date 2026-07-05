@@ -1,1 +1,1 @@
-adb pull /test/log C:\Users\Administrator\Desktop\song\
+adb pull /test/log C:\Users\song\Desktop\Luckfox_Lyra

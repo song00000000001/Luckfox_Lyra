@@ -7,7 +7,7 @@ from datetime import datetime
 from periphery import Serial
 
 # ================= 配置 =================
-I2C_BUS = 0           
+I2C_BUS = 2       
 PCF8563_ADDR = 0x51   
 UART_DEV = "/dev/ttyS1"
 BAUD_RATE = 115200 

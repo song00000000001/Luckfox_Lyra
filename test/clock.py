@@ -3,7 +3,7 @@ import time
 import os
 
 # ================= 配置 =================
-I2C_BUS = 0           
+I2C_BUS = 2           
 PCF8563_ADDR = 0x51   # 7位 I2C 地址 (0xA2 >> 1) [cite: 92]
 
 # 寄存器地址定义 [cite: 212]
